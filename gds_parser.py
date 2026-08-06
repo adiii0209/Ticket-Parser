@@ -326,7 +326,7 @@ _RE_DEP = re.compile(
 # ARR line — matches:
 #  ISTANBUL           SEAT: 03B     ARRIVAL TIME: 2325   ARRIVAL DATE: 27MAR
 _RE_ARR = re.compile(
-    r'^[ \t]{1,3}'
+    r'^[ \t]*'
     r'([A-Z][A-Z \'\-]{2,45}?)'
     r'(?:[ \t]{3,}(?:SEAT:\s*(\w+)\s+)?)?'
     r'ARRIVAL\s+TIME:\s*(\d{4})'
@@ -574,12 +574,11 @@ _RE_TICKET_13 = re.compile(
 )
 
 _RE_PAX_LABEL = re.compile(
-    r'NAME\s*[:\s]+([A-Z]+)/([A-Z][A-Z\s]+?)(?:\s+(MR|MRS|MS|MISS|DR|MSTR))?'
-    r'(?=\s*\n|\s{2,}|$)', re.I)
+    r'NAME\s*[:\s]+([A-Z\s]+?)/([A-Z][A-Z\s]+?)(?:\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD)\))?)?(?=\s|$|,|\()', re.I)
 _RE_PAX_BARE = re.compile(
-    r'^\s*([A-Z]{2,})/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)\b', re.MULTILINE)
+    r'^\s*([A-Z][A-Z\s]+?)/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD)\))?\b', re.MULTILINE | re.I)
 _RE_PAX_HEADER = re.compile(
-    r'^([A-Z]{2,})/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)\s+\d{1,2}(?:' + _MONTHS + r')',
+    r'^([A-Z][A-Z\s]+?)/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD)\))?\s+\d{1,2}(?:' + _MONTHS + r')',
     re.MULTILINE | re.I)
 
 _RE_PHONE = re.compile(r'TELEPHONE\s*[:\s]+(\(?\d{2,4}\)?[\d\s\-]{6,20}\d)', re.I)
@@ -661,30 +660,40 @@ def _extract_gds(text: str) -> Dict:
     # ── Passenger names ──
     pax_names = []
     seen = set()
-    # Try header line first (NAME/SURNAME FIRST)
-    for m in _RE_PAX_HEADER.finditer(text):
+    # Try label first (NAME:)
+    for m in _RE_PAX_LABEL.finditer(text):
         last = m.group(1).strip().title()
         first = m.group(2).strip().title()
         title = (m.group(3) or "").strip().title()
+        p_type = m.group(4) if len(m.groups()) >= 4 and m.group(4) else None
         name = f"{title} {first} {last}".strip()
+        pax_type = "CHD" if p_type and p_type.upper() == "CHD" else "ADT"
         if name.lower() not in seen:
-            seen.add(name.lower()); pax_names.append(name)
+            seen.add(name.lower()); pax_names.append((name, pax_type))
+            
+    # Then try header
     if not pax_names:
-        for m in _RE_PAX_LABEL.finditer(text):
+        for m in _RE_PAX_HEADER.finditer(text):
             last = m.group(1).strip().title()
             first = m.group(2).strip().title()
             title = (m.group(3) or "").strip().title()
+            p_type = m.group(4) if len(m.groups()) >= 4 and m.group(4) else None
             name = f"{title} {first} {last}".strip()
+            pax_type = "CHD" if p_type and p_type.upper() == "CHD" else "ADT"
             if name.lower() not in seen:
-                seen.add(name.lower()); pax_names.append(name)
+                seen.add(name.lower()); pax_names.append((name, pax_type))
+                
+    # Then try bare
     if not pax_names:
         for m in _RE_PAX_BARE.finditer(text):
             last = m.group(1).strip().title()
             first = m.group(2).strip().title()
             title = (m.group(3) or "").strip().title()
+            p_type = m.group(4) if len(m.groups()) >= 4 and m.group(4) else None
             name = f"{title} {first} {last}".strip()
+            pax_type = "CHD" if p_type and p_type.upper() == "CHD" else "ADT"
             if name.lower() not in seen:
-                seen.add(name.lower()); pax_names.append(name)
+                seen.add(name.lower()); pax_names.append((name, pax_type))
 
     # ── Phone ──
     m = _RE_PHONE.search(text) or _RE_PHONE2.search(text)
@@ -801,8 +810,11 @@ def _extract_gds(text: str) -> Dict:
     n_pax = max(len(pax_names), 1)
     passengers: List[Dict] = []
     for pi in range(n_pax):
+        p_name = pax_names[pi][0] if pi < len(pax_names) else "N/A"
+        p_type = pax_names[pi][1] if pi < len(pax_names) else "ADT"
         p = _pax(
-            name=pax_names[pi] if pi < len(pax_names) else "N/A",
+            name=p_name,
+            pax_type=p_type,
             ticket_number=tickets[pi] if pi < len(tickets) else "N/A",
             frequent_flyer_number=ff_nums[pi] if pi < len(ff_nums) else "N/A",
             baggage=baggage,
