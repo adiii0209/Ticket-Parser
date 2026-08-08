@@ -73,11 +73,29 @@ _MONTH_MAP = {
     "november":"Nov","december":"Dec",
 }
 
-def _nd(day, mon, yr) -> str:
+def _nd(day, mon, yr, is_explicit=False) -> str:
     m = _MONTH_MAP.get(str(mon).lower().rstrip("."), str(mon)[:3].capitalize())
-    y = str(yr).strip()
+    y = str(yr).strip() if yr else ""
     if len(y) == 4: y = y[2:]
-    if not y: y = "26"
+    
+    if not is_explicit:
+        now = datetime.now()
+        curr_y = now.year
+        try:
+            d = int(day)
+            month_abbr = m.lower()
+            months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
+            month_num = months.index(month_abbr) + 1 if month_abbr in months else 1
+            
+            if datetime(curr_y, month_num, d).date() < now.date():
+                y = str(curr_y + 1)[2:]
+            else:
+                y = str(curr_y)[2:]
+        except ValueError:
+            y = str(curr_y)[2:]
+    elif not y:
+        y = datetime.now().strftime("%y")
+
     return f"{int(day):02d} {m} {y}"
 
 def _hhmm(raw: str) -> str:
@@ -355,13 +373,14 @@ _RE_CITY_CONTINUATION_SKIP = re.compile(
 )
 
 
-def _parse_adate(raw: str, default_yr: str = "26") -> str:
+def _parse_adate(raw: str, default_yr: str = None) -> str:
     raw = raw.strip()
     m = _RE_ADATE.match(raw)
     if not m:
         return "N/A"
-    y = m.group(3).strip() if m.group(3).strip() else default_yr
-    return _nd(m.group(1), m.group(2), y)
+    explicit_y = m.group(3).strip() if m.group(3) and m.group(3).strip() else None
+    y = explicit_y if explicit_y else default_yr
+    return _nd(m.group(1), m.group(2), y, is_explicit=(explicit_y is not None))
 
 
 def _infer_year(text: str) -> str:
@@ -369,7 +388,7 @@ def _infer_year(text: str) -> str:
     m = re.search(r'DATE:\s*\d{1,2}\s+\w+\s+(\d{4})', text, re.I)
     if m:
         return m.group(1)[2:]
-    return "26"
+    return datetime.now().strftime("%y")
 
 
 def _is_city_continuation(line: str) -> bool:
@@ -643,7 +662,7 @@ def _extract_gds(text: str) -> Dict:
 
     # ── Booking date ──
     m = _RE_BK_DATE.search(text)
-    bk_date = _nd(m.group(1), m.group(2), m.group(3)) if m else "N/A"
+    bk_date = _nd(m.group(1), m.group(2), m.group(3), is_explicit=(m.group(3) is not None and bool(m.group(3).strip()))) if m else "N/A"
 
     # ── Issuing airline ──
     m = _RE_ISSUING_AIRLINE.search(text)

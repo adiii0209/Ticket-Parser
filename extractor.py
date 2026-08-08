@@ -47,10 +47,31 @@ _MONTH_MAP = {
     "november":"Nov","december":"Dec",
 }
 
-def _nd(day, mon, yr) -> str:
+def _nd(day, mon, yr, is_explicit=False) -> str:
     m = _MONTH_MAP.get(str(mon).lower().rstrip("."), str(mon)[:3].capitalize())
-    y = str(yr).strip()
+    y = str(yr).strip() if yr else ""
     if len(y) == 4: y = y[2:]
+
+    if not is_explicit:
+        from datetime import datetime
+        now = datetime.now()
+        curr_y = now.year
+        try:
+            d = int(day)
+            month_abbr = m.lower()
+            months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
+            month_num = months.index(month_abbr) + 1 if month_abbr in months else 1
+            
+            if datetime(curr_y, month_num, d).date() < now.date():
+                y = str(curr_y + 1)[2:]
+            else:
+                y = str(curr_y)[2:]
+        except ValueError:
+            y = str(curr_y)[2:]
+    elif not y:
+        from datetime import datetime
+        y = datetime.now().strftime("%y")
+
     return f"{int(day):02d} {m} {y}"
 
 def _hhmm(raw: str) -> str:
@@ -209,7 +230,7 @@ class IndiGoExtractor:
 
         pnr       = (g(self._RE_PNR) or "N/A").upper()
         m         = self._RE_BKDATE.search(text)
-        bk_date   = _nd(m.group(1), m.group(2), m.group(3)) if m else "N/A"
+        bk_date   = _nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))) if m else "N/A"
         phone_raw = g(self._RE_PHONE)
         phone     = self._phone(phone_raw) if phone_raw else "N/A"
         grand_t   = _num(g(self._RE_TOTAL) or "")
@@ -241,11 +262,11 @@ class IndiGoExtractor:
                 flight_number=f"6E {m.group(7)}",
                 dep_city=_city(dep_ap) if dep_ap != "N/A" else m.group(4).strip().title(),
                 dep_airport=dep_ap,
-                dep_date=_nd(m.group(1), m.group(2), m.group(3)),
+                dep_date=_nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))),
                 dep_time=m.group(5),
                 arr_city=_city(arr_ap) if arr_ap != "N/A" else m.group(8).strip().title(),
                 arr_airport=arr_ap,
-                arr_date=_nd(m.group(1), m.group(2), m.group(3)),
+                arr_date=_nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))),
                 arr_time=m.group(9),
             ))
 
@@ -340,7 +361,7 @@ class AirIndiaExpressExtractor:
 
         pnr     = (g(self._RE_PNR) or "N/A").upper()
         m       = self._RE_BKDATE.search(text)
-        bk_date = _nd(m.group(1), m.group(2), m.group(3)) if m else "N/A"
+        bk_date = _nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))) if m else "N/A"
         grand_t = _num(g(self._RE_TOTAL) or "")
         base_f  = _num(g(self._RE_BASE)  or "")
         othtax  = _num(g(self._RE_TAX)   or "")
@@ -363,14 +384,14 @@ class AirIndiaExpressExtractor:
         segments: List[Dict] = []
         for m in self._RE_SEG_FULL.finditer(text):
             dep_ap, arr_ap = m.group(3).upper(), m.group(4).upper()
-            dt = _nd(m.group(5), m.group(6), m.group(7))
+            dt = _nd(m.group(5), m.group(6), m.group(7), is_explicit=bool(m.group(7)))
             segments.append(_seg(airline=_airline_name("IX"), flight_number=f"IX {m.group(2)}",
                 dep_city=_city(dep_ap), dep_airport=dep_ap, dep_date=dt, dep_time=m.group(8),
                 arr_city=_city(arr_ap), arr_airport=arr_ap, arr_date=dt, arr_time=m.group(9)))
         if not segments:
             for m in self._RE_SEG_SIM.finditer(text):
                 dep_ap, arr_ap = m.group(3).upper(), m.group(4).upper()
-                dt = _nd(m.group(5), m.group(6), m.group(7))
+                dt = _nd(m.group(5), m.group(6), m.group(7), is_explicit=bool(m.group(7)))
                 segments.append(_seg(airline=_airline_name("IX"), flight_number=f"IX {m.group(2)}",
                     dep_city=_city(dep_ap), dep_airport=dep_ap, dep_date=dt, dep_time=_hhmm(m.group(8)),
                     arr_city=_city(arr_ap), arr_airport=arr_ap, arr_date=dt, arr_time=_hhmm(m.group(9))))
@@ -587,12 +608,13 @@ class AmadeusExtractor:
             pass
         return "N/A"
 
-    def _adate(self, raw: str, default_yr: str = "26") -> str:
+    def _adate(self, raw: str, default_yr: str = None) -> str:
         raw = raw.strip()
         m = self._RE_ADATE.match(raw)
         if not m: return "N/A"
-        y = m.group(3).strip() if m.group(3).strip() else default_yr
-        return _nd(m.group(1), m.group(2), y)
+        explicit_y = m.group(3).strip() if m.group(3) and m.group(3).strip() else None
+        y = explicit_y if explicit_y else default_yr
+        return _nd(m.group(1), m.group(2), y, is_explicit=(explicit_y is not None))
 
     def _parse_pir_segments(self, text: str) -> List[Dict]:
         """
@@ -705,7 +727,7 @@ class AmadeusExtractor:
 
         # ── Booking date ──────────────────────────────────────────────────────
         m       = self._RE_BK_DATE.search(text)
-        bk_date = _nd(m.group(1), m.group(2), m.group(3)) if m else "N/A"
+        bk_date = _nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))) if m else "N/A"
 
         # ── Ticket numbers ────────────────────────────────────────────────────
         tickets = []
@@ -1066,7 +1088,7 @@ class TBOExtractor:
         m = self._RE_TBO_ID.search(text); tbo_id = m.group(1) if m else None
         m = self._RE_PNR.search(text);    pnr    = m.group(1).upper() if m else "N/A"
         m = self._RE_BKDATE.search(text)
-        bk_date = _nd(m.group(1), m.group(2), m.group(3)) if m else "N/A"
+        bk_date = _nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))) if m else "N/A"
         grand_t = _num(g(self._RE_TOTAL) or "")
         base_f  = _num(g(self._RE_BASE)  or "")
         othtax  = _num(g(self._RE_TAXES) or "")
@@ -1170,7 +1192,7 @@ class RiyaExtractor:
         m = self._RE_VOUCHER.search(text); voucher = m.group(1) if m else None
         m = self._RE_PNR.search(text);     pnr     = m.group(1).upper() if m else "N/A"
         m = self._RE_BKDATE.search(text)
-        bk_date = _nd(m.group(1), m.group(2), m.group(3)) if m else "N/A"
+        bk_date = _nd(m.group(1), m.group(2), m.group(3), is_explicit=bool(m.group(3))) if m else "N/A"
         grand_t = _num(g(self._RE_TOTAL) or "")
         base_f  = _num(g(self._RE_BASE)  or "")
         yq      = _num(g(self._RE_YQ)    or "")
@@ -1206,7 +1228,7 @@ class RiyaExtractor:
         segments: List[Dict] = []
         for m in self._RE_SEG.finditer(text):
             dep_ap, arr_ap = m.group(1).upper(), m.group(2).upper()
-            dt = _nd(m.group(3), m.group(4), m.group(5))
+            dt = _nd(m.group(3), m.group(4), m.group(5), is_explicit=bool(m.group(5)))
             segments.append(_seg(airline=_airline_name(m.group(6)), flight_number=f"{m.group(6).upper()} {m.group(7)}",
                 dep_city=_city(dep_ap), dep_airport=dep_ap, dep_date=dt, dep_time=m.group(8),
                 arr_city=_city(arr_ap), arr_airport=arr_ap, arr_date=dt, arr_time=m.group(9)))
