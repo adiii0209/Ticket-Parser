@@ -900,6 +900,10 @@ _PNR_STOPWORDS = {
     "BOOKING",
     "RECORD",
     "LOCATOR",
+    # ordinary six-letter words that turn up near "reference" or "booking"
+    "DEVICE", "PLEASE", "NUMBER", "ONLINE", "TRAVEL", "FLIGHT", "DETAIL", "STATUS", "AMOUNT",
+    "CHARGE", "REFUND", "CHANGE", "CANCEL", "AGENCY", "AGENTS", "OFFICE", "BEFORE", "SHOULD",
+    "PERSON", "ISSUED", "UPDATE", "MANAGE", "MEMBER", "REWARD", "SEATED", "IMPORT",
 }
 
 

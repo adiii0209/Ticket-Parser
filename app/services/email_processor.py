@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import fitz  # PyMuPDF
 
-from app.forwarder.query_client import notify_processing_batch, send_to_query_system
+from app.forwarder.query_client import notify_processing_batch, notify_processing_failed, send_to_query_system
 from app.gmail.auth import get_gmail_service
 from app.parser.attachment_extractor import extract_pdf_attachment
 from llm_extractor import _extract_pnr
@@ -115,6 +115,16 @@ def process_single_email(email):
         print("[PROCESSOR] Failed to announce processing batch.", flush=True)
         return False
 
+    result = False
+    try:
+        result = _parse_and_forward(email, raw_text, pnr, batch_id)
+        return result
+    finally:
+        if result is not True:
+            notify_processing_failed(batch_id)
+
+
+def _parse_and_forward(email, raw_text, pnr, batch_id):
     try:
         parsed_tickets = parse_ticket_text(raw_text)
 

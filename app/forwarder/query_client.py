@@ -70,6 +70,22 @@ def notify_processing_batch(batch_id: str, ticket_count: int, label: str = "") -
         return False
 
 
+def notify_processing_failed(batch_id: str) -> bool:
+    """Clear the dashboard's processing pill when an email produces no ticket."""
+    processing_url = _build_processing_url()
+    try:
+        requests.post(
+            processing_url,
+            json={"batch_id": batch_id, "status": "failed"},
+            headers=_auth_headers(),
+            timeout=15,
+        ).raise_for_status()
+        return True
+    except Exception as e:
+        print("Processing failure notice failed:", str(e))
+        return False
+
+
 def send_to_query_system(ticket_data: dict) -> bool:
     print(f"Sending ticket to: {QUERY_SYSTEM_URL}")
     print(f"Data:\n{json.dumps(ticket_data, indent=2)}")
