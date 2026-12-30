@@ -202,7 +202,12 @@ def _resolve_city_name(raw_city: str) -> str:
     # Only accept the airport table when exactly one airport fits; guessing here
     # produced wrong codes. The AI check settles the rest.
     matches = codes_for_city(city)
-    return matches[0] if len(matches) == 1 else "N/A"
+    if len(matches) == 1:
+        return matches[0]
+
+    # Tickets print "AUCKLAND / AUCKLAND INTERNATIONAL": retry without the repeat.
+    single = re.sub(r'\b(\w+)(?: \1\b)+', r'\1', city)
+    return _resolve_city_name(single) if single != city else "N/A"
 
 
 def _normalize_city_for_match(raw_city: str) -> str:
@@ -339,7 +344,7 @@ _RE_DEP = re.compile(
     r'(?:\s+.*?)?'                      # optional NVB/NVA
     r'\s+'                               # space before baggage
     r'(\d+(?:K[Gg]?|PC|pc|L|LB)?|NIL)\s+' # baggage
-    r'(OK|HK|RR|HL|WL|TK|KL|DK|UN)',  # status
+    r'(OK|HK|RR|HL|WL|TK|KL|DK|UN|NS|SA|NN)',  # status (NS = no seat, infants)
     re.MULTILINE | re.I
 )
 
@@ -595,11 +600,11 @@ _RE_TICKET_13 = re.compile(
 )
 
 _RE_PAX_LABEL = re.compile(
-    r'NAME\s*[:\s]+([A-Z\s]+?)/([A-Z][A-Z\s]+?)(?:\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD)\))?)?(?=\s|$|,|\()', re.I)
+    r'NAME\s*[:\s]+([A-Z\s]+?)/([A-Z][A-Z\s]+?)(?:\s+(MR|MRS|MS|MISS|DR|MSTR))?(?:\s*\((CHD|INF)\))?(?=\s|$|,|\()', re.I)
 _RE_PAX_BARE = re.compile(
-    r'^\s*([A-Z][A-Z\s]+?)/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD)\))?\b', re.MULTILINE | re.I)
+    r'^\s*([A-Z][A-Z\s]+?)/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD|INF)\))?\b', re.MULTILINE | re.I)
 _RE_PAX_HEADER = re.compile(
-    r'^([A-Z][A-Z\s]+?)/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD)\))?\s+\d{1,2}(?:' + _MONTHS + r')',
+    r'^([A-Z][A-Z\s]+?)/([A-Z][A-Z\s]+?)\s+(MR|MRS|MS|MISS|DR|MSTR)(?:\((CHD|INF)\))?\s+\d{1,2}(?:' + _MONTHS + r')',
     re.MULTILINE | re.I)
 
 _RE_PHONE = re.compile(r'TELEPHONE\s*[:\s]+(\(?\d{2,4}\)?[\d\s\-]{6,20}\d)', re.I)
@@ -688,7 +693,7 @@ def _extract_gds(text: str) -> Dict:
         title = (m.group(3) or "").strip().title()
         p_type = m.group(4) if len(m.groups()) >= 4 and m.group(4) else None
         name = f"{title} {first} {last}".strip()
-        pax_type = "CHD" if p_type and p_type.upper() == "CHD" else "ADT"
+        pax_type = p_type.upper() if p_type else "ADT"
         if name.lower() not in seen:
             seen.add(name.lower()); pax_names.append((name, pax_type))
             
@@ -700,7 +705,7 @@ def _extract_gds(text: str) -> Dict:
             title = (m.group(3) or "").strip().title()
             p_type = m.group(4) if len(m.groups()) >= 4 and m.group(4) else None
             name = f"{title} {first} {last}".strip()
-            pax_type = "CHD" if p_type and p_type.upper() == "CHD" else "ADT"
+            pax_type = p_type.upper() if p_type else "ADT"
             if name.lower() not in seen:
                 seen.add(name.lower()); pax_names.append((name, pax_type))
                 
@@ -712,7 +717,7 @@ def _extract_gds(text: str) -> Dict:
             title = (m.group(3) or "").strip().title()
             p_type = m.group(4) if len(m.groups()) >= 4 and m.group(4) else None
             name = f"{title} {first} {last}".strip()
-            pax_type = "CHD" if p_type and p_type.upper() == "CHD" else "ADT"
+            pax_type = p_type.upper() if p_type else "ADT"
             if name.lower() not in seen:
                 seen.add(name.lower()); pax_names.append((name, pax_type))
 
@@ -797,7 +802,7 @@ def _extract_gds(text: str) -> Dict:
     baggage = "N/A"
     if segments:
         # Get baggage from first segment's raw parsing (stored during parse)
-        bag_matches = re.findall(r'\b(\d+(?:K[Gg]?|PC|pc))\b.*?(?:OK|HK|RR|HL|WL|TK)', text, re.I)
+        bag_matches = re.findall(r'\b(\d+(?:K[Gg]?|PC|pc))\b.*?(?:OK|HK|RR|HL|WL|TK|NS)', text, re.I)
         if bag_matches:
             raw_b = bag_matches[0]
             baggage = re.sub(r'(\d+)K[Gg]?$', r'\1 Kg', raw_b, flags=re.I)
