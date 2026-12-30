@@ -32,7 +32,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
-from mappings import AIRLINE_CODES, AIRPORT_CODES, ANCILLARY_CODES, MEAL_CODES, search_by_name
+from mappings import AIRLINE_CODES, AIRPORT_CODES, ANCILLARY_CODES, MEAL_CODES
+from airport_matching import codes_for_city
 from llm_extractor import build_journey, normalize_data, normalize_name, _extract_pnr
 
 INDIGO_PARSER_VERSION = "indigo_regex_v3.0"
@@ -436,15 +437,9 @@ def _resolve_iata(city):
         return u
     if u in _CITY_IATA:
         return _CITY_IATA[u]
-    hits = search_by_name(s)
-    if not hits:
-        return "N/A"
-    exact = next((h for h in hits if h["name"].lower() == s.lower()), None)
-    if exact:
-        return exact["code"]
-    prefix = [h for h in hits if h["name"].lower().startswith(s.lower())]
-    pool = prefix or hits
-    return sorted(pool, key=lambda h: len(h["name"]))[0]["code"]
+    # Only accept the airport table when exactly one airport fits.
+    matches = codes_for_city(s)
+    return matches[0] if len(matches) == 1 else "N/A"
 
 
 def _city_name(iata):

@@ -30,7 +30,7 @@ except ImportError:
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_URL     = os.getenv("OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions")
-MODEL              = os.getenv("MODEL", "openai/gpt-4o-mini")
+MODEL              = os.getenv("MODEL", "openai/gpt-6-luna")
 TEMPERATURE        = 0
 MAX_TOKENS         = 8100
 

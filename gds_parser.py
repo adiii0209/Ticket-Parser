@@ -29,6 +29,7 @@ from typing import Optional, List, Dict, Any, Tuple
 
 from mappings import (AIRPORT_CODES, AIRLINE_CODES, AIRPORT_TZ_MAP,
                       MEAL_CODES, ANCILLARY_CODES, resolve_booking_class)
+from airport_matching import codes_for_city
 from llm_extractor import (build_journey, normalize_data, normalize_name,
                            normalize_phone, normalize_baggage, PARSER_VERSION)
 
@@ -185,22 +186,23 @@ def _resolve_city_name(raw_city: str) -> str:
         r'BEN GURION|ATATURK|SABIHA GOKCEN)\b', '', city).strip()
     city = re.sub(r'\s+', ' ', city).strip()
 
+    # Nothing left after removing noise words would match every key below.
+    if not city:
+        return "N/A"
+
     # Direct match
     if city in _CITY_IATA:
         return _CITY_IATA[city]
 
-    # Prefix match (longest first)
+    # Whole-word prefix match (longest first)
     for key in sorted(_CITY_IATA.keys(), key=len, reverse=True):
-        if city.startswith(key) or key.startswith(city):
+        if city.startswith(key + " "):
             return _CITY_IATA[key]
 
-    # Try lookup in AIRPORT_CODES values
-    for iata, name in AIRPORT_CODES.items():
-        name_upper = name.upper()
-        if city in name_upper or name_upper.startswith(city[:5]):
-            return iata
-
-    return "N/A"
+    # Only accept the airport table when exactly one airport fits; guessing here
+    # produced wrong codes. The AI check settles the rest.
+    matches = codes_for_city(city)
+    return matches[0] if len(matches) == 1 else "N/A"
 
 
 def _normalize_city_for_match(raw_city: str) -> str:
